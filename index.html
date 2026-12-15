@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>nobody said that</title>
+  <meta name="description" content="a photo booth that sinks. seven prompts, the rarer your answer the deeper you go, and it prints your four deepest.">
+  <meta name="theme-color" content="#f4ecdd">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='18' y='4' width='28' height='56' rx='3' fill='%23f4ecdd' stroke='%232a2420' stroke-width='3'/%3E%3Crect x='23' y='10' width='18' height='14' fill='%232a2420'/%3E%3Crect x='23' y='28' width='18' height='14' fill='%232a2420'/%3E%3Cellipse cx='32' cy='35' rx='16' ry='10' fill='none' stroke='%23c8372d' stroke-width='3' transform='rotate(-12 32 35)'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=IBM+Plex+Mono:wght@500&family=Instrument+Serif:ital@0;1&family=Special+Elite&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="sea" id="sea" aria-hidden="true"><i class="s1"></i><i class="s2"></i></div>
+  <main id="start" class="screen on">
+    <div class="start-copy">
+      <p class="kicker" id="kicker">a photo booth that sinks</p>
+      <h1><span class="circled">nobody<svg viewBox="0 0 300 120" preserveAspectRatio="none" aria-hidden="true"><path d="M58 22 C 120 4, 236 8, 276 40 C 306 66, 268 104, 170 110 C 76 116, 14 96, 12 64 C 10 34, 70 14, 150 10 C 196 8, 236 14, 262 26"/></svg></span> said that</h1>
+      <p class="lede">seven prompts, twenty-five seconds each. the rarer your answer, the deeper the booth sinks. it snaps your face at every answer and prints your four deepest.</p>
+      <p class="dare-in" id="dareIn" hidden>you've been dared: same seven prompts, and the depth to beat is <b id="dareBeat">0 m</b>.</p>
+      <div class="go-row">
+        <button id="go" class="btn ink big">start today's dive</button>
+        <svg class="arrow" viewBox="0 0 90 60" aria-hidden="true"><path d="M86 8 C 60 2, 30 10, 18 40 M8 30 L18 44 L32 34"/></svg>
+      </div>
+      <p id="startNote" class="note" role="status"></p>
+      <div class="opts">
+        <button id="goRandom" class="chip">random dive</button>
+        <button id="bwOpt" class="chip" aria-pressed="false">b&amp;w film</button>
+        <button id="sndOpt" class="chip" aria-pressed="true">sound on</button>
+      </div>
+    </div>
+    <div class="start-strips" aria-hidden="true">
+      <img id="sampleA" alt="">
+      <img id="sampleB" alt="">
+      <div class="waterline"><svg viewBox="0 0 400 40" preserveAspectRatio="none"><path d="M0 20 Q 25 8 50 20 T 100 20 T 150 20 T 200 20 T 250 20 T 300 20 T 350 20 T 400 20"/><path class="w2" d="M30 31 Q 52 23 74 31 T 118 31 T 162 31 T 206 31 T 250 31 T 294 31 T 338 31 T 382 31"/></svg></div>
+    </div>
+  </main>
+
+  <main id="booth" class="screen">
+    <header class="bar">
+      <div class="mark"><span>nobody said that</span><small id="diveLabel">dive no. 011</small></div>
+      <div class="depth" aria-live="polite"><b id="depthNum">0 m</b><span id="depthZone">the surface</span></div>
+    </header>
+    <div class="booth-row">
+      <div class="booth-main">
+        <section class="card" id="card">
+          <div class="card-top"><span id="pnum">prompt 1 of 7</span><span id="secs">25</span></div>
+          <h2 id="ptext">&nbsp;</h2>
+          <div class="timer"><i id="tbar"></i></div>
+        </section>
+        <section class="cam" id="cam">
+          <video id="video" playsinline muted autoplay></video>
+          <div class="bubbles" id="bubbles"></div>
+          <div class="stampwrap" id="stampwrap"></div>
+          <div class="sink" id="sink"></div>
+          <div class="react" id="react">react!</div>
+          <div class="count" id="count"></div>
+          <div class="flash" id="flash"></div>
+        </section>
+        <form id="form" class="answer" autocomplete="off">
+          <input id="ans" maxlength="40" placeholder="the one nobody says" enterkeyhint="send" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="your answer">
+          <button class="btn ink" id="send" type="submit">say it</button>
+        </form>
+        <p class="hint" id="hint" role="status">the rarer the answer, the deeper you sink</p>
+        <div class="crowd" id="crowd"></div>
+      </div>
+      <aside class="gauge" id="gauge" aria-hidden="true">
+        <div class="g-track" id="gTrack">
+          <div class="g-cable" id="gCable"></div>
+          <div class="g-bell" id="gBell"><svg viewBox="0 0 40 52"><path d="M20 1 V8"/><rect x="5" y="8" width="30" height="40" rx="5"/><path d="M11 14 V42 M17 14 C 17 24 13 30 11 42"/><circle cx="27" cy="22" r="4"/></svg></div>
+        </div>
+        <div class="g-thumbs" id="gThumbs"></div>
+      </aside>
+    </div>
+  </main>
+
+  <main id="print" class="screen">
+    <div class="printer">
+      <div class="slot"></div>
+      <div class="strip-out" id="stripOut"><img id="stripImg" alt="your photo strip"></div>
+    </div>
+    <aside class="after" id="after">
+      <p class="kicker" id="vkicker">your strip</p>
+      <h2 id="vtitle">&nbsp;</h2>
+      <p class="vsub" id="vsub"></p>
+      <p class="dare-out" id="dareOut" hidden></p>
+      <ol class="breakdown" id="breakdown"></ol>
+      <div class="actions">
+        <button class="btn ink" id="save">save strip</button>
+        <button class="btn" id="share" hidden>share</button>
+        <button class="btn" id="dare">dare a friend</button>
+        <button class="btn" id="again">go again</button>
+        <button class="chip" id="bwToggle" aria-pressed="false">b&amp;w</button>
+      </div>
+      <p class="fine">the crowd started as our best guesses and learns from every answer. ocean depths are real.</p>
+    </aside>
+  </main>
+
+  <div class="toast" id="toast" role="status"></div>
+  <script type="module" src="/src/app.js"></script>
+</body>
+</html>

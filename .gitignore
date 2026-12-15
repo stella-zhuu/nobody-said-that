@@ -1,0 +1,11 @@
+# the crowd's answers and pose shapes: local play data, never in git
+data/
+
+# dev screenshots from the first version
+design/shots/
+
+# machine-local launch config
+.claude/
+
+.DS_Store
+node_modules/

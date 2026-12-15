@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>nobody posed that</title>
+  <meta name="description" content="a photo booth that sinks. four poses, a few seconds each. the rarer your pose, the deeper the booth goes.">
+  <meta name="theme-color" content="#63b4ec">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='8' fill='%2379c0f0'/%3E%3Crect y='8' width='16' height='8' fill='%231c6fac'/%3E%3Crect x='4' y='2' width='8' height='11' fill='%237a4b2e'/%3E%3Crect x='5' y='4' width='6' height='6' fill='%23d84a3a'/%3E%3Crect x='5' y='1' width='6' height='2' fill='%23ffe45c'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/pose.css">
+</head>
+<body>
+  <canvas id="sea" class="sea" aria-hidden="true"></canvas>
+
+  <main id="start" class="screen on">
+    <div class="sky-copy">
+      <p class="pill" id="kicker">shoot no. 015</p>
+      <h1 class="title"><span>nobody</span> <span>posed that</span></h1>
+      <p class="tag panel">strike the pose nobody strikes. the rarer it is, the deeper the booth sinks.</p>
+      <p class="dare-in panel" id="dareIn" hidden></p>
+    </div>
+    <div class="under">
+      <div class="panel cta">
+        <p class="rules"><b>4 poses</b> · <b id="secsRule">6 seconds</b> each · it snaps every one and prints your strip</p>
+        <button id="go" class="btn big">start today's shoot</button>
+        <p id="startNote" class="note" role="status"></p>
+        <div class="opts">
+          <button id="goRandom" class="chip">random shoot</button>
+          <button id="sndOpt" class="chip" aria-pressed="true">sound on</button>
+        </div>
+      </div>
+      <p class="fine">needs your camera. the pose is read on your device; only its shape (eleven numbers) is kept so the crowd can learn. never the photo.</p>
+    </div>
+    <img id="sample" class="sample" alt="">
+  </main>
+
+  <main id="booth" class="screen">
+    <header class="hud">
+      <span class="pill logo">nobody posed that <small id="shootLabel">shoot no. 015</small></span>
+      <span class="pill depth" aria-live="polite"><b id="depthNum">0 m</b><small id="depthZone">the surface</small></span>
+    </header>
+    <div class="col">
+      <section class="panel card" id="card">
+        <div class="card-top"><span id="pnum">pose 1 of 4</span><span id="secs">6</span></div>
+        <h2 id="ptext">&nbsp;</h2>
+        <div class="timer"><i id="tbar"></i></div>
+      </section>
+      <section class="cam" id="cam">
+        <video id="video" playsinline muted autoplay></video>
+        <canvas id="bones"></canvas>
+        <div class="count" id="count"></div>
+        <div class="flash" id="flash"></div>
+      </section>
+      <p class="hint" id="hint" role="status"></p>
+      <div class="reel" id="reel"></div>
+    </div>
+    <section class="dive" id="dive" aria-live="polite">
+      <canvas id="diveSea"></canvas>
+      <div class="dive-ticks" id="diveTicks"></div>
+      <div class="dive-tags" id="diveTags"></div>
+      <p class="pill dive-top" id="diveTop"></p>
+      <div class="diver" id="diver"><img id="diverImg" alt="your pose, diving"><span class="passed" id="passed"></span></div>
+      <div class="badge dive-badge" id="diveBadge"></div>
+    </section>
+  </main>
+
+  <main id="print" class="screen">
+    <div class="printer">
+      <div class="slot"></div>
+      <div class="strip-out" id="stripOut"><img id="stripImg" alt="your photo strip"></div>
+    </div>
+    <aside class="panel after" id="after">
+      <p class="kicker" id="vkicker">your strip</p>
+      <h2 id="vtitle">&nbsp;</h2>
+      <p class="vrank" id="vrank"></p>
+      <p class="vsub" id="vsub"></p>
+      <p class="dare-out" id="dareOut" hidden></p>
+      <ol class="breakdown" id="breakdown"></ol>
+      <div class="actions">
+        <button class="btn" id="save">save strip</button>
+        <button class="btn alt" id="share" hidden>share</button>
+        <button class="btn alt" id="dare">dare a friend</button>
+        <button class="btn alt" id="again">go again</button>
+      </div>
+      <p class="fine">the crowd started as our best guesses and learns from every pose. only the shape of a pose is kept, never the photo.</p>
+    </aside>
+  </main>
+
+  <div class="toast" id="toast" role="status"></div>
+  <script type="module" src="/src/pose/app.js"></script>
+</body>
+</html>
