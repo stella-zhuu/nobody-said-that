@@ -129,12 +129,16 @@ export function fakePoseCamera(portrait = false) {
     x.fillText('test camera (?fake)', 24, H - 20);
     x.restore();
   };
-  const loop = (now) => { draw(now); requestAnimationFrame(loop); };
-  requestAnimationFrame(loop);
+  const loop = (now) => { draw(now); frame = requestAnimationFrame(loop); };
+  let frame = requestAnimationFrame(loop);
   draw(performance.now());
-  setInterval(() => draw(performance.now()), 120);
+  const polling = setInterval(() => draw(performance.now()), 120);
   return {
     stream: c.captureStream(30),
+    stop() {
+      cancelAnimationFrame(frame);
+      clearInterval(polling);
+    },
     setSpec(spec) {
       from = current;
       to = specToLandmarks(spec, opts);

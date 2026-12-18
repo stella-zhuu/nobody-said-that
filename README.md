@@ -57,39 +57,41 @@ npm test                 # matcher, depth, daily-dive and prompt data tests
 `design/` has the test-camera dive clip, a sheet of phone stills, the desktop gauge and a
 sample trench strip.
 
-# nobody posed that (/pose)
+# Krillion Photobooth Edition (/pose)
 
-The pose version, at `http://localhost:3540/pose`. Four pose prompts ("your superhero
+The pose version runs at `http://localhost:3540/pose` and is live on the
+[Krillion Photobooth site](https://krillion-photobooth-edition.netlify.app/pose).
+Four pose prompts ("your superhero
 pose"), 6 seconds each. MediaPipe reads your pose on the device; the rarer it is
 against everyone else's pose for that prompt, the deeper the booth sinks. It snaps
 every pose and prints a strip of all four.
 
-Look: pixel art of our own (Stella asked for Krillion's look; we kept only the genre:
-pixel sky and sea, chunky pixel type). Our own sprites (a jetty with a photo booth,
-an anglerfish whose lure is a flash bulb, a sunken booth on the sea floor), our own
-title colours (cream, coral and navy extrusion), our own strip layout and tier names.
-No Krillion name, krill, shrimp, boat or pink/cyan split title.
+The pose booth uses a pixel sea, a central dive screen, and a depth gauge. The
+photo strip marks each capture with its cumulative depth and rarity color.
 
-- **The dive:** after each snap your photo, in a little bell on a cable, plunges down a depth
-  column past everyone else's poses for that prompt (tiny pixel people; the ones who struck
-  your pose are yellow). Common poses crowd near the top, rare ones sit deep. It stops at the
-  depth your pose earned and shows the index, e.g. "deeper than 84% of 120 poses"
-  (`crowdDepths` / `indexPose` in `src/pose/sig.js`, animation in `src/pose/dive.js`).
-- **Tiers per pose:** surface shot (20%+ of people) · reef shot · wreck shot · abyss shot ·
-  never photographed (nobody near it). No show if the booth can't see you.
-- **Rank for the strip:** paddler · snorkeler · free diver · wreck diver · abyss explorer ·
-  trench diver, by total depth. All four never photographed = **one of one**: gold
-  frame, sparkles, the anglerfish lights up.
+- **The dive:** after each snap, your photo descends past the prompt's crowd.
+  The landing shows the tier, metres gained, and the share of poses that sank
+  less deep. The dive log also compares each snap with recorded poses across
+  all prompts when the shared index has entries.
+- **Tiers per pose:** Plankton (20% or more matched), Schooler (7–20%),
+  Rare (2–7%), Deep Cut (under 2% with a match), and Krillion (zero matches).
+  No Show earns zero depth when the camera misses the pose.
+- **Depth:** Plankton adds 100 m, Schooler 300 m, Rare 600 m, Deep Cut 850 m,
+  and Krillion 1,000 m. Rare uses coral red. Four Krillion poses reach
+  4,000 m and unlock a gold strip.
+- **Dive log:** the results show cumulative depth after each pose, plus a
+  histogram and percentile for completed live dives on the same daily shoot.
 - **Pose signature:** shoulders define the body frame; elbows and wrists in shoulder
   widths, head tilt, lean, head offset (11 numbers). Either arm counts as the same pose.
   Two poses within 0.62 of each other are "the same pose" (`R` in `src/pose/sig.js`).
-- **Crowd:** per prompt, our guessed poses (`src/pose/prompts.js`, 30 prompts) plus "not
-  really posing" (arms down, hands together) plus a random scatter, plus every real pose
-  stored by `/api/posed` (newest 1,500 per prompt, `data/posed.json`). Only the 11 numbers
-  are stored, never the photo.
+- **Crowd:** the demo starts with seeded guesses plus early submissions. At 20
+  recorded poses for a prompt, that prompt uses recorded poses alone. The
+  across-prompt percentile counts only recorded shapes, scored against their
+  own prompt's crowd with each pose excluded from its own comparison.
+  The Node server keeps up to 1,500 shapes per prompt in `data/posed.json`.
 - `?fake` / `?fake=portrait`: test camera with a painted person who strikes poses
   (`window.__nsp.plan([...specs])` or random); fake runs don't store poses.
-- `?fast`, `?secs=8`, and dare links `?set=<4 ids>&beat=<metres>` as before.
+- `?fast`, `?secs=8`, and dare links `?set=<4 ids>&beat=<metres>&scale=fixed`.
 - Files: `pose.html`, `pose.css`, `src/pose/` (sig, prompts, scene, sprites, strip,
   fakepose, detector, app), `vendor/mediapipe/` (tasks-vision 1.1.1, copied from
   huss-huss-huss). The pose model loads from Google's MediaPipe model storage.
@@ -99,5 +101,7 @@ No Krillion name, krill, shrimp, boat or pink/cyan split title.
 Not checked yet: a real person in front of a real webcam, a phone (front camera,
 portrait), the sounds by ear. The real pose reader was checked on a video of a person
 fed in as the camera (headless Chrome): it loads in ~5 s, tracks shoulders, scores and stores.
-Before a deploy: move `/api/posed` to a Netlify Function + Blobs with a rate limit,
-vendor the pose model file, and never deploy `data/`.
+
+`npm run build` creates the Netlify site in `dist/`. The Netlify function uses
+Blobs for pose shapes and anonymous daily dive scores. Photos stay in the
+browser, and local `data/` stays out of the build.

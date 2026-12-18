@@ -134,8 +134,8 @@ export const size = (name) => ({ w: S[name].rows[0].length, h: S[name].rows.leng
 export const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 export const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 
-export const SKY = ['#4fa8e8', '#63b4ec', '#79c0f0', '#90ccf3', '#a8d8f6', '#c2e4f8', '#dcf0fb'].map(hex);
-export const SEA = ['#3fa9de', '#2f95cf', '#2482be', '#1c6fac', '#175e98', '#124d84', '#0e3e70', '#0b315d', '#08254a', '#061b39', '#04132a', '#030d1f'].map(hex);
+export const SKY = ['#4d80ac', '#608dad', '#7ba3ba', '#99b7c7', '#b5ced7', '#c9dde3', '#e2ebef'].map(hex);
+export const SEA = ['#347da1', '#286487', '#1e5174', '#184266', '#153552', '#132a48', '#11223d', '#101934', '#0d132c', '#0b1025', '#080c20', '#060a18'].map(hex);
 
 // sea colour index for a world depth w (0 = surface, 1 = the floor)
 export const seaIdx = (w) => Math.max(0, Math.min(SEA.length - 1.001, w * (SEA.length - 1)));

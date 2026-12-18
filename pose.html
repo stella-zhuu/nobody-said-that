@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>nobody posed that</title>
+  <title>Krillion Photobooth Edition</title>
   <meta name="description" content="a photo booth that sinks. four poses, a few seconds each. the rarer your pose, the deeper the booth goes.">
   <meta name="theme-color" content="#63b4ec">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='8' fill='%2379c0f0'/%3E%3Crect y='8' width='16' height='8' fill='%231c6fac'/%3E%3Crect x='4' y='2' width='8' height='11' fill='%237a4b2e'/%3E%3Crect x='5' y='4' width='6' height='6' fill='%23d84a3a'/%3E%3Crect x='5' y='1' width='6' height='2' fill='%23ffe45c'/%3E%3C/svg%3E">
@@ -16,32 +16,44 @@
   <canvas id="sea" class="sea" aria-hidden="true"></canvas>
 
   <main id="start" class="screen on">
+    <nav class="surface-nav" aria-label="Booths">
+      <a href="/">Text booth</a>
+      <button id="sndOpt" class="chip" aria-pressed="true">Sound on</button>
+    </nav>
     <div class="sky-copy">
-      <p class="pill" id="kicker">shoot no. 015</p>
-      <h1 class="title"><span>nobody</span> <span>posed that</span></h1>
-      <p class="tag panel">strike the pose nobody strikes. the rarer it is, the deeper the booth sinks.</p>
+      <p id="kicker" class="dive-date"></p>
+      <h1 class="title">
+        <canvas id="wordmark" role="img" aria-label="Krillion">Krillion</canvas>
+        <span class="edition">Photobooth Edition</span>
+      </h1>
+      <p class="tagline">Strike the pose nobody strikes.</p>
       <p class="dare-in panel" id="dareIn" hidden></p>
     </div>
     <div class="under">
-      <div class="panel cta">
-        <p class="rules"><b>4 poses</b> · <b id="secsRule">6 seconds</b> each · it snaps every one and prints your strip</p>
-        <button id="go" class="btn big">start today's shoot</button>
+      <div class="cta">
+        <p class="rules"><b>4 poses</b> · <b id="secsRule">6 seconds</b> each · Rarer poses sink deeper</p>
+        <button id="go" class="btn big">Begin pose dive <span aria-hidden="true">↓</span></button>
         <p id="startNote" class="note" role="status"></p>
         <div class="opts">
-          <button id="goRandom" class="chip">random shoot</button>
-          <button id="sndOpt" class="chip" aria-pressed="true">sound on</button>
+          <button id="goRandom" class="chip">Random dive</button>
+          <a class="chip" id="demoLink" href="/pose?fake&amp;fast">Try demo camera</a>
         </div>
       </div>
-      <p class="fine">needs your camera. the pose is read on your device; only its shape (eleven numbers) is kept so the crowd can learn. never the photo.</p>
+      <ol class="tiers" id="tierGuide" aria-label="Pose rarity from common to rare"></ol>
+      <p class="fine" id="cameraNote">Your photo strip stays on your device. The booth records pose shapes and daily dive scores.</p>
     </div>
-    <img id="sample" class="sample" alt="">
   </main>
 
   <main id="booth" class="screen">
     <header class="hud">
-      <span class="pill logo">nobody posed that <small id="shootLabel">shoot no. 015</small></span>
+      <span class="pill logo">Krillion Photobooth Edition <small id="shootLabel">shoot no. 015</small></span>
       <span class="pill depth" aria-live="polite"><b id="depthNum">0 m</b><small id="depthZone">the surface</small></span>
     </header>
+    <aside class="instrument" aria-label="Depth scale">
+      <span>Dive depth</span>
+      <div class="instrument-track"><i id="depthFill"></i></div>
+      <span>4,000 m</span>
+    </aside>
     <div class="col">
       <section class="panel card" id="card">
         <div class="card-top"><span id="pnum">pose 1 of 4</span><span id="secs">6</span></div>
@@ -68,16 +80,27 @@
   </main>
 
   <main id="print" class="screen">
+    <button class="btn print-jump" id="viewResults" hidden>View dive log ↓</button>
     <div class="printer">
       <div class="slot"></div>
       <div class="strip-out" id="stripOut"><img id="stripImg" alt="your photo strip"></div>
     </div>
     <aside class="panel after" id="after">
-      <p class="kicker" id="vkicker">your strip</p>
+      <p class="kicker" id="vkicker">Dive log</p>
       <h2 id="vtitle">&nbsp;</h2>
       <p class="vrank" id="vrank"></p>
       <p class="vsub" id="vsub"></p>
       <p class="dare-out" id="dareOut" hidden></p>
+      <section class="result-chart" aria-labelledby="profileTitle">
+        <h3 id="profileTitle">Your descent</h3>
+        <ol class="depth-profile" id="depthProfile"></ol>
+      </section>
+      <section class="result-chart" id="dailyChart" aria-labelledby="dailyChartTitle" hidden>
+        <h3 id="dailyChartTitle">Today’s dive depths</h3>
+        <p id="dailyChartNote" role="status"></p>
+        <div class="dive-distribution" id="diveDistribution" role="img" hidden></div>
+        <div class="depth-axis" id="depthAxis" aria-hidden="true" hidden><span>0 m</span><span>2,000 m</span><span>4,000 m</span></div>
+      </section>
       <ol class="breakdown" id="breakdown"></ol>
       <div class="actions">
         <button class="btn" id="save">save strip</button>
@@ -85,7 +108,9 @@
         <button class="btn alt" id="dare">dare a friend</button>
         <button class="btn alt" id="again">go again</button>
       </div>
-      <p class="fine">the crowd started as our best guesses and learns from every pose. only the shape of a pose is kept, never the photo.</p>
+      <label class="dare-copy" id="dareCopy" hidden>Copy dare link <input type="url" readonly></label>
+      <p class="note" id="replayNote" role="status"></p>
+      <p class="fine">Prompts with fewer than 20 recorded poses use a demo crowd. Across all prompts, the index counts recorded poses.</p>
     </aside>
   </main>
 

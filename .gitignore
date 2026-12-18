@@ -3,9 +3,14 @@ data/
 
 # dev screenshots from the first version
 design/shots/
+assets/pose-sample/
 
 # machine-local launch config
 .claude/
 
 .DS_Store
 node_modules/
+
+# Netlify working state and generated web files
+.netlify/
+dist/

@@ -9,7 +9,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PX = 3; // canvas pixel size
 
 // res: judgePose result, ix: indexPose result, base: total depth before this pose
-export async function runDive({ res, ix, crowd, base, img, prompt, round, of, top, sound, scene, setDepth, fast = false }) {
+export async function runDive({ res, ix, globalIndex, crowd, base, img, prompt, round, of, top, sound, scene, setDepth, fast = false }) {
   const box = $('#dive');
   const cv = $('#diveSea');
   const x = cv.getContext('2d');
@@ -18,13 +18,14 @@ export async function runDive({ res, ix, crowd, base, img, prompt, round, of, to
   const diver = $('#diver');
   const passed = $('#passed');
   const badge = $('#diveBadge');
-  const W = box.clientWidth || innerWidth, H = box.clientHeight || innerHeight;
+  const W = innerWidth, H = innerHeight;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   cv.width = Math.ceil(W / PX);
   cv.height = Math.ceil(H / PX);
   const mpp = Math.max(900, Math.min(1400, H * 1.6)) / H; // metres per css pixel
   const DIVER_Y = 0.34;
 
-  // everyone's poses as dots at the depth they sank to
+  // The prompt crowd at each pose’s earned depth
   const depths = crowdDepths(crowd);
   let seed = 11;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -72,12 +73,6 @@ export async function runDive({ res, ix, crowd, base, img, prompt, round, of, to
     const camTop = cur - DIVER_Y * H * mpp; // depth at the top of the screen
     const yOf = (d) => (d - camTop) / mpp;
     x.clearRect(0, 0, cv.width, cv.height);
-    // the surface, if it's on screen
-    const sy = yOf(0);
-    if (sy > -10 && sy < H) {
-      x.fillStyle = 'rgba(230,246,255,0.8)';
-      for (let i = 0; i < cv.width; i += 2) x.fillRect(i, Math.round(sy / PX + Math.sin(i * 0.4 + performance.now() / 300)), 1, 1);
-    }
     // ruler down the right side
     const rx = Math.round((W - 34) / PX);
     x.fillStyle = 'rgba(255,246,227,0.35)';
@@ -88,8 +83,7 @@ export async function runDive({ res, ix, crowd, base, img, prompt, round, of, to
       x.fillStyle = m % 500 ? 'rgba(255,246,227,0.35)' : 'rgba(255,246,227,0.8)';
       x.fillRect(rx - (m % 500 ? 2 : 4), y, m % 500 ? 2 : 4, 1);
     }
-    // everyone's poses
-    // everyone's poses, as tiny people (yours in yellow: the ones who struck the same pose)
+      // everyone's poses, as tiny people (yours in yellow: the ones who struck the same pose)
     for (const d of dots) {
       const y = yOf(d.d) + d.j;
       if (y < -12 || y > H + 12) continue;
@@ -119,13 +113,14 @@ export async function runDive({ res, ix, crowd, base, img, prompt, round, of, to
       el.hidden = y < 100 || y > H - 20; // clear of the header and prompt pill
     }
     diver.style.transform = `translate(-50%, ${Math.round(Math.sin(performance.now() / 260) * 3)}px)`;
-    passed.textContent = cur > base + 1 ? `passed ${passedAt(cur).toLocaleString('en-GB')} poses` : '';
+    const count = passedAt(cur);
+    passed.textContent = cur > base + 1 ? `passed ${count.toLocaleString('en-GB')} ${count === 1 ? 'pose' : 'poses'}` : '';
     setDepth(cur, false);
   };
 
   // the plunge: speeds up, slows into the landing, a little bob
   const k = res.depth / PER_POSE;
-  const dur = (fast ? 0.4 : 1) * (700 + 2400 * Math.pow(k, 0.7));
+  const dur = reducedMotion ? 1 : (fast ? 0.4 : 1) * (700 + 2400 * Math.pow(k, 0.7));
   await sleep(fast ? 80 : 280);
   if (res.depth > 0) sound?.dive?.(k);
   const t0 = performance.now();
@@ -146,9 +141,9 @@ export async function runDive({ res, ix, crowd, base, img, prompt, round, of, to
     frame();
   });
   const settle = performance.now();
-  while (performance.now() - settle < (fast ? 120 : 420)) {
+  while (!reducedMotion && performance.now() - settle < (fast ? 120 : 420)) {
     const s = (performance.now() - settle) / 420;
-    cur = Math.max(0, target + Math.sin(s * Math.PI * 2) * 18 * (1 - s) * (res.depth > 0 ? 1 : 0.3));
+    cur = Math.max(base, target + Math.sin(s * Math.PI * 2) * 18 * (1 - s) * (res.depth > 0 ? 1 : 0.3));
     draw();
     await sleep(16);
   }
@@ -159,12 +154,12 @@ export async function runDive({ res, ix, crowd, base, img, prompt, round, of, to
   const tier = POSE_TIERS[res.tier];
   badge.style.setProperty('--tier', tier.color);
   badge.style.setProperty('--tier-ink', tier.ink);
-  badge.innerHTML = '<b></b><span></span><em></em>';
+  badge.innerHTML = '<b></b><strong></strong><span></span><em></em><small></small>';
   badge.children[0].textContent = tier.word;
-  badge.children[1].textContent = res.tier === 'nobody' ? 'nobody has posed this. yet'
-    : res.tier === 'nothing' ? 'the booth couldn\'t see you'
-    : res.label ? `${res.label} · ${res.note}` : res.note;
-  badge.children[2].textContent = res.tier === 'nothing' ? '' : indexLine(ix);
+  badge.children[1].textContent = res.depth ? `↓ +${metres(res.depth)}` : '0 m';
+  badge.children[2].textContent = res.label ? `${res.label} · ${res.note}` : res.note;
+  badge.children[3].textContent = res.tier === 'nothing' ? '' : indexLine(ix) + ' for this prompt';
+  badge.children[4].textContent = globalIndex ? indexLine(globalIndex, 'recorded') + ' across all prompts' : '';
   badge.className = 'badge dive-badge on' + (res.tier === 'nobody' ? ' gold' : '');
   sound?.stamp();
   if (res.tier === 'nobody') { sound?.sparkle(); scene.flash(); }

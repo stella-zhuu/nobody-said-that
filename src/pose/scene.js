@@ -36,7 +36,7 @@ export class Scene {
   }
 
   targetTop() {
-    if (this.mode === 'start') return -(innerWidth >= 900 ? 0.62 : 0.56) * SPAN; // matches --hz in pose.css
+    if (this.mode === 'start') return -0.51 * SPAN; // surface height follows the start screen layout
     return Math.min(1.05 - SPAN, frac(this.depth) - 0.3 * SPAN);
   }
   setMode(m) { this.mode = m; }
@@ -98,9 +98,13 @@ export class Scene {
           if (k < 6) ff = Math.max(0, ff - 0.9 * (1 - w / 0.3));
         }
         const i0 = Math.floor(ff), fr = ff - i0;
-        const c = pal[fr > BAYER[(y & 3) * 4 + (x & 3)] ? i0 + 1 : i0];
+        const fraction = fr * 0.8 + (fr > BAYER[(y & 3) * 4 + (x & 3)] ? 0.2 : 0);
+        const a = pal[i0], b = pal[i0 + 1];
         const o = (y * W + x) * 4;
-        d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
+        d[o] = a[0] + (b[0] - a[0]) * fraction;
+        d[o + 1] = a[1] + (b[1] - a[1]) * fraction;
+        d[o + 2] = a[2] + (b[2] - a[2]) * fraction;
+        d[o + 3] = 255;
       }
     }
     this.x.putImageData(this.img, 0, 0);
@@ -140,7 +144,8 @@ export class Scene {
     // the jetty and the booth on it
     const hy = Math.round(wy(0));
     if (hy > -30 && hy < H + 30) {
-      const jx1 = Math.round(W * 0.3);
+      const compactStart = this.mode === 'start' && innerWidth < 980;
+      const jx1 = Math.round(W * (compactStart ? 0.18 : 0.26));
       x.fillStyle = '#5b3a24';
       for (let px = 3; px < jx1; px += 9) x.fillRect(px, hy - 3, 2, 11);
       x.fillStyle = '#8a5a3c';
@@ -148,7 +153,7 @@ export class Scene {
       x.fillStyle = '#a8704a';
       x.fillRect(0, hy - 6, jx1, 1);
       const bs = size('booth');
-      x.drawImage(sprite('booth'), Math.round(W * 0.16) - (bs.w >> 1), hy - 5 - bs.h);
+      x.drawImage(sprite('booth'), Math.round(jx1 * 0.53) - (bs.w >> 1), hy - 5 - bs.h);
       // surface sparkle
       x.fillStyle = '#e6f6ff';
       for (let px = 0; px < W; px++) {

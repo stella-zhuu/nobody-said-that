@@ -3,9 +3,10 @@
 // Pure maths, no DOM, so node tests can load it.
 
 export const SHOOT_LEN = 4;
-export const MAX_DEPTH = 10935; // the trench floor
-export const PER_POSE = Math.floor(MAX_DEPTH / SHOOT_LEN);
+export const PER_POSE = 1000;
+export const MAX_DEPTH = SHOOT_LEN * PER_POSE;
 export const R = 0.62; // two poses closer than this count as the same pose
+const MIN_LIVE_POSES = 20;
 const SCATTER = 24; // the odd poses people try that aren't in the starting guesses
 // people who barely pose, whatever the prompt (added unless the prompt already has them)
 const NOT_REALLY_POSING = [['arms by your sides', 10, 'down', 'down'], ['hands together in front', 8, 'clasp', 'clasp']];
@@ -206,41 +207,44 @@ export function buildPoseCrowd(prompt, stored = []) {
     const spec = { a: keys[Math.floor(rs() * keys.length)], b: keys[Math.floor(rs() * keys.length)], tilt: (rs() - 0.5) * 0.6 };
     pts.push(jitter(specToVec(spec), rs));
   }
-  for (const q of stored) if (okPacked(q)) pts.push(unpack(q));
-  return { id: prompt.id, arche, pts, n: pts.length };
+  const live = stored.filter(okPacked).map(unpack);
+  const seeded = live.length < MIN_LIVE_POSES;
+  const included = seeded ? pts.concat(live) : live;
+  return { id: prompt.id, arche, pts: included, n: included.length, live: live.length, seeded };
 }
 
 export const POSE_TIERS = {
-  everyone: { word: 'surface shot', color: '#8fd3ff', ink: '#0e2a4a' },
-  few:      { word: 'reef shot', color: '#55d6be', ink: '#08332c' },
-  rare:     { word: 'wreck shot', color: '#ffb547', ink: '#3d2300' },
-  almost:   { word: 'abyss shot', color: '#c3a2ff', ink: '#241047' },
-  nobody:   { word: 'never photographed', color: '#ffe45c', ink: '#3a2a00' },
-  nothing:  { word: 'no show', color: '#a9b4c2', ink: '#1d2633' },
+  everyone: { word: 'Plankton', color: '#b5d2ed', ink: '#0e2a4a' },
+  few:      { word: 'Schooler', color: '#70dedb', ink: '#08332c' },
+  rare:     { word: 'Rare', color: '#ff7a59', ink: '#35140e' },
+  almost:   { word: 'Deep Cut', color: '#c3a2ff', ink: '#241047' },
+  nobody:   { word: 'Krillion', color: '#ffe394', ink: '#3a2a00' },
+  nothing:  { word: 'No Show', color: '#a9b4c2', ink: '#1d2633' },
 };
 
-export const pointsFor = (share) => 100 * Math.pow(1 - share, 8);
-export const depthOf = (pts) => Math.round(Math.pow(pts / 100, 2) * PER_POSE);
+export const TIER_POINTS = Object.freeze({ everyone: 10, few: 30, rare: 60, almost: 85, nobody: 100, nothing: 0 });
+const tierFor = (near, share) => near === 0 ? 'nobody' : share >= .2 ? 'everyone' : share >= .07 ? 'few' : share >= .02 ? 'rare' : 'almost';
+export const depthOf = (points) => points * 10;
+const depthFor = (near, share) => depthOf(TIER_POINTS[tierFor(near, share)]);
 export const metres = (m) => `${Math.round(m).toLocaleString('en-GB')} m`;
 
 export function judgePose(crowd, vec) {
   if (!vec) return { tier: 'nothing', share: 0, near: 0, label: '', note: 'the booth couldn\'t see you', points: 0, depth: 0 };
   let near = 0;
   for (const p of crowd.pts) if (dist(vec, p) < R) near++;
-  const share = near / crowd.n;
+  const share = crowd.n ? near / crowd.n : 0;
   let best = null, bd = Infinity;
   for (const a of crowd.arche) {
     const d = dist(vec, a.vec);
     if (d < bd) { bd = d; best = a; }
   }
-  const tier = near === 0 ? 'nobody' : share >= 0.2 ? 'everyone' : share >= 0.07 ? 'few' : share >= 0.02 ? 'rare' : 'almost';
+  const tier = tierFor(near, share);
   const label = tier !== 'nobody' && best && bd < R ? best.label : '';
   const pct = Math.round(share * 100);
-  const note = tier === 'nobody' ? 'nobody has posed this. yet'
-    : tier === 'almost' ? `only ${near} ${near === 1 ? 'person' : 'people'} struck this`
-    : tier === 'rare' ? `1 in ${Math.round(1 / share)} people struck this`
-    : `you and ${pct}% of people`;
-  const points = pointsFor(share);
+  const note = near === 0 ? 'no matching poses'
+    : crowd.seeded ? `${near} similar in the demo crowd`
+    : `${near} of ${crowd.n} poses matched${pct ? ` · ${pct}%` : ''}`;
+  const points = TIER_POINTS[tier];
   return { tier, share, near, label, note, points, depth: depthOf(points), vec };
 }
 
@@ -258,7 +262,7 @@ export function crowdDepths(crowd) {
       if (d2(a, pts[j]) < R2 || d2(a, mir[j]) < R2) { near[i]++; near[j]++; }
     }
   }
-  crowd.depths = Array.from(near, (k) => depthOf(pointsFor(k / n)));
+  crowd.depths = Array.from(near, (k) => depthFor(k, k / Math.max(1, n - 1)));
   return crowd.depths;
 }
 
@@ -267,9 +271,21 @@ export function indexPose(crowd, res) {
   const depths = crowdDepths(crowd);
   let shallower = 0;
   for (const d of depths) if (d < res.depth) shallower++;
-  return { of: crowd.n, deeperThan: crowd.n ? shallower / crowd.n : 0 };
+  return { of: crowd.n, deeperThan: crowd.n ? shallower / crowd.n : 0, seeded: crowd.seeded };
 }
-export const indexLine = (ix) => `deeper than ${Math.floor(ix.deeperThan * 100)}% of ${ix.of.toLocaleString('en-GB')} poses`;
+export function indexLine(ix, scope = ix.seeded ? 'demo' : '') {
+  const poses = scope ? `${scope} poses` : 'poses';
+  return `deeper than ${Math.floor(ix.deeperThan * 100)}% of ${ix.of.toLocaleString('en-GB')} ${poses}`;
+}
+
+export function indexFromHistogram(histogram, depth) {
+  let of = 0, shallower = 0;
+  for (const [m, count] of histogram) {
+    of += count;
+    if (m < depth) shallower += count;
+  }
+  return of ? { of, deeperThan: shallower / of } : null;
+}
 
 // the most popular poses for a prompt, for the "what everyone struck" chips
 export function topPoses(crowd, k = 3) {
@@ -277,9 +293,10 @@ export function topPoses(crowd, k = 3) {
     .map((a) => {
       let near = 0;
       for (const p of crowd.pts) if (dist(a.vec, p) < R) near++;
-      const share = near / crowd.n;
-      return { label: a.label, share, vec: a.vec, depth: depthOf(pointsFor(share)) };
+      const share = crowd.n ? near / crowd.n : 0;
+      return { label: a.label, share, vec: a.vec, depth: depthFor(near, share) };
     })
+    .filter((a) => a.share > 0)
     .sort((a, b) => b.share - a.share)
     .slice(0, k);
 }
@@ -288,15 +305,15 @@ export function poseVerdict(results) {
   const depth = results.reduce((s, r) => s + (r.depth || 0), 0);
   const originals = results.filter((r) => r.tier === 'nobody').length;
   const base = { depth, originals, of: results.length };
-  if (results.length && originals === results.length) return { ...base, edition: 'oneofone', title: 'one of one', sub: 'nobody has ever posed like you. not once' };
+  if (results.length && originals === results.length) return { ...base, edition: 'oneofone', title: 'Krillion dive', sub: 'four poses without a match in their crowds' };
   if (results.every((r) => r.tier === 'nothing')) return { ...base, edition: 'sea', title: 'camera shy', sub: 'the booth never saw you. step back and try again' };
-  if (depth >= 8000) return { ...base, edition: 'deep', title: 'trench diver', sub: 'down where the fish bring their own lights' };
-  if (depth >= 5000) return { ...base, edition: 'deep', title: 'abyss explorer', sub: 'most people never get this far down' };
-  if (depth >= 2500) return { ...base, edition: 'deep', title: 'wreck diver', sub: 'past the sunlight, into the strange stuff' };
+  if (depth >= 3200) return { ...base, edition: 'deep', title: 'trench diver', sub: 'down where the fish bring their own lights' };
+  if (depth >= 2200) return { ...base, edition: 'deep', title: 'abyss explorer', sub: 'most people never get this far down' };
+  if (depth >= 1400) return { ...base, edition: 'deep', title: 'wreck diver', sub: 'past the sunlight, into the strange stuff' };
   if (depth >= 800) return { ...base, edition: 'sea', title: 'free diver', sub: 'a couple of originals in there' };
   if (depth >= 200) return { ...base, edition: 'sea', title: 'snorkeler', sub: 'you dipped a toe in' };
   return { ...base, edition: 'sea', title: 'paddler', sub: 'every pose a crowd favourite' };
 }
 
-const ZONES = [[0, 'the surface'], [200, 'twilight zone'], [1000, 'midnight zone'], [4000, 'the abyss'], [6000, 'the trenches'], [10500, 'the very bottom']];
+const ZONES = [[0, 'the surface'], [200, 'twilight zone'], [1000, 'midnight zone'], [2400, 'the abyss'], [3400, 'the trenches'], [MAX_DEPTH, 'the very bottom']];
 export const zoneAt = (m) => ZONES.filter(([d]) => Math.max(0, m || 0) >= d).pop()[1];

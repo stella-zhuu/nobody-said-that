@@ -2,9 +2,10 @@
 // water, then the deepest point you reached, with the anglerfish lighting it.
 
 import { sprite, size, BAYER, SKY, SEA, seaIdx } from './sprites.js';
-import { POSE_TIERS, metres, rng } from './sig.js';
+import { POSE_TIERS, indexLine, metres, rng } from './sig.js';
 import { frac } from './scene.js';
 import { grade } from '../strip.js';
+import { drawWordmark } from './wordmark.js';
 
 export const PHOTO = 880; // captured photos: square, 2x the printed size
 const L = { W: 600, M: 80, HEAD: 200, PROMPT: 42, PH: 440, BAR: 78, GAP: 22, FOOT: 280 };
@@ -30,22 +31,6 @@ export function snapSquare(video) {
   x.scale(-1, 1);
   x.drawImage(video, sx, sy, s, s, 0, 0, PHOTO, PHOTO);
   return grade(c, 'warm');
-}
-
-// chunky outlined pixel text: navy outline, a coral drop, a navy base
-function bigText(x, text, cx, y, sizePx, fill = CREAM, drop = CORAL) {
-  x.font = `700 ${sizePx}px ${FONTS.px}`;
-  x.textAlign = 'center';
-  x.textBaseline = 'alphabetic';
-  const o = Math.max(2, Math.round(sizePx / 16));
-  x.fillStyle = NAVY;
-  for (const dx of [-o, 0, o]) x.fillText(text, cx + dx, y + o * 4);
-  x.fillStyle = drop;
-  for (const dx of [-o, 0, o]) for (const dy of [o * 2, o * 3]) x.fillText(text, cx + dx, y + dy);
-  x.fillStyle = NAVY;
-  for (const dx of [-o, 0, o]) for (const dy of [-o, 0, o]) x.fillText(text, cx + dx, y + dy);
-  x.fillStyle = fill;
-  x.fillText(text, cx, y);
 }
 
 function fitFont(x, text, weight, family, size, maxW) {
@@ -159,8 +144,10 @@ export function renderPoseStrip(shots, v, { no = 1, date = new Date(), scale = 1
   x.fillStyle = CREAM;
   x.textAlign = 'center';
   x.fillText(tag, L.W / 2, 33);
-  bigText(x, 'NOBODY', L.W / 2, 104, 56);
-  bigText(x, 'POSED THAT', L.W / 2 + 22, 158, 38);
+  drawWordmark(x, (L.W - 350) / 2, 46, 350);
+  x.fillStyle = NAVY;
+  x.font = `700 23px ${FONTS.px}`;
+  x.fillText('PHOTOBOOTH EDITION', L.W / 2, 155);
   if (gold) {
     sparkle(x, 92, 74, 4);
     sparkle(x, 470, 124, 3);
@@ -180,13 +167,13 @@ export function renderPoseStrip(shots, v, { no = 1, date = new Date(), scale = 1
     x.fillRect(L.M - 8 + 6, py - 8 + 8, L.PH + 16, L.PH + 16);
     x.fillStyle = NAVY;
     x.fillRect(L.M - 11, py - 11, L.PH + 22, L.PH + 22);
-    x.fillStyle = gold || s.res.tier === 'nobody' ? SUN : CREAM;
+    x.fillStyle = t.color;
     x.fillRect(L.M - 8, py - 8, L.PH + 16, L.PH + 16);
     x.imageSmoothingEnabled = true;
     if (s.img) x.drawImage(s.img, L.M, py, L.PH, L.PH);
     x.imageSmoothingEnabled = false;
     // depth tag on the bottom corner
-    const dtxt = s.res.depth ? `-${metres(s.res.depth)}` : '0 m';
+    const dtxt = cum[i + 1] ? `-${metres(cum[i + 1])}` : '0 m';
     x.font = `700 16px ${FONTS.px}`;
     const dw = x.measureText(dtxt.toUpperCase()).width + 18;
     x.fillStyle = NAVY;
@@ -208,7 +195,7 @@ export function renderPoseStrip(shots, v, { no = 1, date = new Date(), scale = 1
     const what = s.res.tier === 'nobody' ? 'an original' : s.res.tier === 'nothing' ? 'the booth missed you' : s.res.label ? `"${s.res.label}"` : 'a rare one';
     const wfs = fitFont(x, what, 600, FONTS.body, 19, L.W - 24 - (L.M + ww + 14));
     shadowText(x, what, L.M + ww + 14, by + 19, `600 ${wfs}px ${FONTS.body}`, CREAM);
-    const note = s.ix && s.res.tier !== 'nothing' ? `${s.res.note} · deeper than ${Math.floor(s.ix.deeperThan * 100)}% of ${s.ix.of.toLocaleString('en-GB')} poses` : s.res.note;
+    const note = s.ix && s.res.tier !== 'nothing' ? `${s.res.note} · ${indexLine(s.ix)}` : s.res.note;
     const nfs = fitFont(x, note, 400, FONTS.body, 16, L.W - L.M - 20);
     shadowText(x, note, L.M, by + 50, `400 ${nfs}px ${FONTS.body}`, 'rgba(255,246,227,0.86)');
   });
@@ -245,7 +232,7 @@ export function renderPoseStrip(shots, v, { no = 1, date = new Date(), scale = 1
     for (const wx of [210, 228, 470, 486, 560]) for (let k = 0; k < 9; k++) x.fillRect(wx + Math.round(Math.sin(k * 0.8 + wx) * 3), H - 40 - k * 4, 3, 4);
   }
   const rx0 = 212;
-  shadowText(x, gold ? 'ONE OF ONE · YOU SANK' : 'YOU SANK', rx0, fy + 52, `400 15px ${FONTS.px}`, gold ? SUN : CREAM);
+  shadowText(x, gold ? 'KRILLION · YOU SANK' : 'YOU SANK', rx0, fy + 52, `400 15px ${FONTS.px}`, gold ? SUN : CREAM);
   x.font = `700 50px ${FONTS.px}`;
   const big = metres(v.depth).toUpperCase();
   const bfs = fitFont(x, big, 700, FONTS.px, 50, L.W - rx0 - 18);

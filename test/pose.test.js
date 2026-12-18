@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ARMS, R, specToVec, specToLandmarks, signature, dist, medianSig, buildPoseCrowd, judgePose, poseVerdict, pack, unpack, okPacked, PER_POSE, MAX_DEPTH, crowdDepths, indexPose, indexLine, zoneAt } from '../src/pose/sig.js';
+import { ARMS, R, TIER_POINTS, depthOf, specToVec, specToLandmarks, signature, dist, medianSig, buildPoseCrowd, judgePose, poseVerdict, pack, unpack, okPacked, PER_POSE, MAX_DEPTH, crowdDepths, indexPose, indexLine, indexFromHistogram, zoneAt } from '../src/pose/sig.js';
 import { POSE_PROMPTS, poseById, dailyPoses, shootNo, pickPoses } from '../src/pose/prompts.js';
+import { diveComparison, parseDive } from '../src/pose/dive-results.js';
 
 test('landmarks for a pose read back as the same pose, any camera shape', () => {
   for (const [vw, vh] of [[1280, 720], [720, 1280], [640, 480]]) {
@@ -37,7 +38,7 @@ test('the crowd favourite is common, an odd pose is rare, nobody seen is a no sh
   assert.equal(odd.tier, 'nobody');
   assert.equal(odd.label, '');
   assert.equal(odd.depth, PER_POSE);
-  assert.ok(odd.depth > fav.depth * 10);
+  assert.equal(fav.depth, 100);
   assert.equal(judgePose(c, null).tier, 'nothing');
 });
 
@@ -59,8 +60,23 @@ test('verdicts: one of one, ranks by depth, camera shy', () => {
   assert.equal(poseVerdict([n('nobody', PER_POSE), n('nobody', PER_POSE), n('nobody', PER_POSE), n('nobody', PER_POSE)]).edition, 'oneofone');
   assert.equal(poseVerdict([n('nothing', 0), n('nothing', 0)]).title, 'camera shy');
   assert.equal(poseVerdict([n('everyone', 40), n('everyone', 30), n('few', 90), n('everyone', 10)]).title, 'paddler');
-  assert.equal(poseVerdict([n('nobody', 2733), n('almost', 2700), n('rare', 2000), n('few', 900)]).title, 'trench diver');
-  assert.ok(PER_POSE * 4 <= MAX_DEPTH);
+  assert.equal(poseVerdict([n('nobody', 1000), n('almost', 850), n('rare', 600), n('almost', 850)]).title, 'trench diver');
+  assert.equal(PER_POSE * 4, MAX_DEPTH);
+});
+
+test('fixed tier distances and the daily distribution exclude the current run', () => {
+  assert.deepEqual(Object.values(TIER_POINTS).map(depthOf), [100, 300, 600, 850, 1000, 0]);
+  const run = '01234567-89ab-cdef-0123-456789abcdef';
+  const data = { shoot: 17, run, tiers: ['everyone', 'few', 'rare', 'almost'] };
+  assert.deepEqual(parseDive(data, 17), { shoot: 17, run, depth: 1850 });
+  assert.equal(parseDive({ ...data, tiers: ['toString', 'few', 'rare', 'almost'] }, 17), null);
+  assert.equal(parseDive({ ...data, shoot: 8 }, 17), null);
+  const result = diveComparison({ [run]: 1850, lower: 1200, tie: 1850, max: 4000 }, run, 1850);
+  assert.equal(result.total, 3);
+  assert.equal(result.shallower, 1);
+  assert.equal(result.bins[4], 1);
+  assert.equal(result.bins[7], 1);
+  assert.equal(result.bins[15], 1);
 });
 
 test('daily shoot: same four poses all day, new set tomorrow', () => {
@@ -70,6 +86,15 @@ test('daily shoot: same four poses all day, new set tomorrow', () => {
   assert.notDeepEqual(a, dailyPoses(new Date(2026, 11, 16, 8)));
   assert.equal(new Set(a).size, 4);
   assert.equal(new Set(pickPoses(a)).size, 4);
+});
+
+test('Dec 17 repeats the Dec 16 lineup and Dec 18 resumes rotation', () => {
+  const first = new Date(2026, 11, 16, 12);
+  const repeat = new Date(2026, 11, 17, 12);
+  const next = new Date(2026, 11, 18, 12);
+  assert.equal(shootNo(repeat), 17);
+  assert.deepEqual(dailyPoses(repeat), dailyPoses(first));
+  assert.notDeepEqual(dailyPoses(next), dailyPoses(repeat));
 });
 
 test('every prompt: poses are told apart and one is a crowd favourite', () => {
@@ -96,10 +121,19 @@ test('a pose is indexed against every pose in the crowd', () => {
   assert.equal(fav.of, c.n);
   assert.ok(fav.deeperThan < 0.3, `favourite ${fav.deeperThan}`);
   assert.ok(odd.deeperThan > 0.8, `odd ${odd.deeperThan}`);
-  assert.match(indexLine(odd), /^deeper than \d+% of \d+ poses$/);
-  // more real poses: the index counts them too
+  assert.match(indexLine(odd), /^deeper than \d+% of \d+ demo poses$/);
+  // At 20 recorded poses the prompt switches to the live crowd.
   const bigger = buildPoseCrowd(poseById('deal'), Array.from({ length: 40 }, () => pack(specToVec({ a: 'up', b: 'up' }))));
-  assert.equal(indexPose(bigger, judgePose(bigger, specToVec({ a: 'out', b: 'cheek', tilt: 0.5 }))).of, c.n + 40);
+  assert.equal(indexPose(bigger, judgePose(bigger, specToVec({ a: 'out', b: 'cheek', tilt: 0.5 }))).of, 40);
+  assert.equal(bigger.seeded, false);
+  assert.equal(judgePose(bigger, specToVec({ a: 'up', b: 'up' })).near, 40);
+});
+
+test('the all-prompt histogram counts recorded poses and excludes ties from the percentile', () => {
+  const ix = indexFromHistogram([[200, 12], [500, 4], [900, 4]], 500);
+  assert.deepEqual(ix, { of: 20, deeperThan: 0.6 });
+  assert.equal(indexLine(ix, 'recorded'), 'deeper than 60% of 20 recorded poses');
+  assert.equal(indexFromHistogram([], 500), null);
 });
 
 test('depth zones never break on odd numbers', () => {

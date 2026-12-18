@@ -95,4 +95,10 @@ export function pickPoses(avoid = [], n = SHOOT_LEN, rand = Math.random) {
   while (out.length < n) out.push(src.splice(Math.floor(rand() * src.length), 1)[0].id);
   return out;
 }
-export const dailyPoses = (d = new Date()) => pickPoses([], SHOOT_LEN, rng('shoot' + shootNo(d)));
+// Repeat the Dec 16 lineup on Dec 17 while keeping the daily shoot number.
+const repeatedLineups = new Map([[17, 16]]);
+
+export function dailyPoses(d = new Date()) {
+  const day = shootNo(d);
+  return pickPoses([], SHOOT_LEN, rng('shoot' + (repeatedLineups.get(day) ?? day)));
+}

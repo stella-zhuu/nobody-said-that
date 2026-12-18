@@ -10,11 +10,15 @@ import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { POSE_PROMPTS, shootNo } from './src/pose/prompts.js';
+import { buildPoseCrowd, crowdDepths, okPacked } from './src/pose/sig.js';
+import { diveComparison, parseDive } from './src/pose/dive-results.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const port = Number(process.env.PORT) || 3540;
 const DATA = join(here, 'data/said.json');
 const POSED = join(here, 'data/posed.json');
+const DIVES = join(here, 'data/dive-results.json');
 const POSE_CAP = 1500; // newest pose shapes kept per prompt
 
 const types = {
@@ -27,6 +31,8 @@ let said = {};
 try { said = JSON.parse(await readFile(DATA, 'utf8')); } catch {}
 let posed = {};
 try { posed = JSON.parse(await readFile(POSED, 'utf8')); } catch {}
+let dives = {};
+try { dives = JSON.parse(await readFile(DIVES, 'utf8')); } catch {}
 const timers = {};
 const saveLater = (file, get) => {
   clearTimeout(timers[file]);
@@ -66,13 +72,35 @@ async function api(req, res, url) {
   return json(res, 405, { error: 'method' });
 }
 
-const okShape = (s) => Array.isArray(s) && s.length === 11 && s.every((n) => Number.isInteger(n) && n >= -40 && n <= 40);
+const poseDepths = new Map();
+let poseHistogram;
+
+function allPoseDepths() {
+  if (poseHistogram) return poseHistogram;
+  const counts = new Map();
+  for (const prompt of POSE_PROMPTS) {
+    const stored = posed[prompt.id];
+    if (!stored?.length) continue;
+    if (!poseDepths.has(prompt.id)) {
+      const crowd = buildPoseCrowd(prompt, stored);
+      const depths = crowd.live ? crowdDepths(crowd).slice(-crowd.live) : [];
+      poseDepths.set(prompt.id, depths);
+    }
+    for (const depth of poseDepths.get(prompt.id)) {
+      counts.set(depth, (counts.get(depth) || 0) + 1);
+    }
+  }
+  poseHistogram = [...counts];
+  return poseHistogram;
+}
 
 async function poseApi(req, res, url) {
   if (req.method === 'GET') {
     const p = url.searchParams.get('p');
     if (!okPrompt(p)) return json(res, 400, { error: 'bad prompt' });
-    return json(res, 200, { s: posed[p] || [] });
+    const s = posed[p] || [];
+    if (url.searchParams.has('index')) return json(res, 200, { s, histogram: allPoseDepths() });
+    return json(res, 200, { s });
   }
   if (req.method === 'POST') {
     let body = '';
@@ -82,14 +110,35 @@ async function poseApi(req, res, url) {
     }
     let d;
     try { d = JSON.parse(body); } catch { return json(res, 400, { error: 'bad json' }); }
-    if (!okPrompt(d.p) || !okShape(d.s)) return json(res, 400, { error: 'bad pose' });
+    if (!okPrompt(d.p) || !okPacked(d.s)) return json(res, 400, { error: 'bad pose' });
     const list = (posed[d.p] ||= []);
     list.push(d.s);
+    poseDepths.delete(d.p);
+    poseHistogram = null;
     if (list.length > POSE_CAP) list.splice(0, list.length - POSE_CAP);
     saveLater(POSED, () => posed);
     return json(res, 200, { ok: true, n: list.length });
   }
   return json(res, 405, { error: 'method' });
+}
+
+async function diveApi(req, res) {
+  if (req.method !== 'POST') return json(res, 405, { error: 'method' });
+  let body = '';
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > 2000) return json(res, 413, { error: 'too big' });
+  }
+  let dive;
+  try { dive = parseDive(JSON.parse(body), shootNo()); } catch {}
+  if (!dive) return json(res, 400, { error: 'bad dive' });
+  const { shoot, run, depth } = dive;
+  const runs = (dives[shoot] ??= {});
+  if (!Object.hasOwn(runs, run) && Object.keys(runs).length < 10000) {
+    runs[run] = depth;
+    saveLater(DIVES, () => dives);
+  }
+  return json(res, 200, diveComparison(runs, run, runs[run] ?? depth));
 }
 
 // dev only: POST a data URL to /__shot?name=x and it's saved as design/shots/x.png|jpg
@@ -109,6 +158,7 @@ createServer(async (req, res) => {
   try { url = new URL(req.url, 'http://x'); } catch { return res.writeHead(400).end('bad request'); }
   if (url.pathname === '/api/said') return api(req, res, url);
   if (url.pathname === '/api/posed') return poseApi(req, res, url);
+  if (url.pathname === '/api/dive-results') return diveApi(req, res);
   if (req.method === 'POST' && url.pathname === '/__shot') return saveShot(req, res);
   let path;
   try { path = decodeURIComponent(url.pathname); } catch { return res.writeHead(400).end('bad request'); }

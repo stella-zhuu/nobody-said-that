@@ -29,11 +29,16 @@ export async function poseReader(video) {
       console.warn('pose reader hiccup', e);
     }
   };
-  const loop = () => { step(); requestAnimationFrame(loop); };
-  requestAnimationFrame(loop);
-  setInterval(step, 120); // rAF stalls in background tabs
+  const loop = () => { step(); frame = requestAnimationFrame(loop); };
+  let frame = requestAnimationFrame(loop);
+  const polling = setInterval(step, 120); // rAF stalls in background tabs
   return {
     latest: () => last,
     size: () => [video.videoWidth || 1280, video.videoHeight || 720],
+    stop() {
+      cancelAnimationFrame(frame);
+      clearInterval(polling);
+      lmk.close();
+    },
   };
 }

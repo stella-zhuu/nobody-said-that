@@ -1,14 +1,15 @@
-// nobody posed that: a photo booth that sinks.
+// Krillion Photobooth Edition: a photo booth that sinks.
 // Four pose prompts, a few seconds each. The camera reads your pose; the rarer it
 // is against everyone else's, the deeper the booth sinks. Prints a strip of all four.
 
-import { SHOOT_LEN, MAX_DEPTH, buildPoseCrowd, judgePose, poseVerdict, signature, medianSig, pack, POSE_TIERS, metres, zoneAt, topPoses, indexPose, indexLine } from './sig.js';
+import { SHOOT_LEN, MAX_DEPTH, buildPoseCrowd, judgePose, poseVerdict, signature, medianSig, pack, unpack, POSE_TIERS, metres, zoneAt, topPoses, indexPose, indexLine, indexFromHistogram } from './sig.js';
 import { runDive } from './dive.js';
 import { poseById, pickPoses, dailyPoses, shootNo, POSE_PROMPTS } from './prompts.js';
 import { Scene } from './scene.js';
 import { renderPoseStrip, snapSquare, fmtDate } from './strip.js';
-import { fakePoseCamera, samplePhoto } from './fakepose.js';
+import { fakePoseCamera } from './fakepose.js';
 import { Sound } from '../sound.js';
+import { drawWordmark, WORDMARK_WIDTH, WORDMARK_HEIGHT } from './wordmark.js';
 
 const $ = (s) => document.querySelector(s);
 const Q = new URLSearchParams(location.search);
@@ -17,7 +18,7 @@ const FAST = Q.has('fast');
 const fast = () => FAST;
 const T = {
   pose: Math.max(3, Number(Q.get('secs')) || 6),
-  reveal: FAST ? 700 : 2000, // how long the landing stays up
+  reveal: FAST ? 700 : 3000, // how long the landing stays up
   between: FAST ? 200 : 500,
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -47,7 +48,6 @@ let retried = false;
 let stripBlob = null;
 let stripUrl = null;
 let lastVerdict = null;
-const stored = new Map();
 const hooks = { plan: null };
 
 // ---------- small helpers ----------
@@ -81,22 +81,35 @@ async function fetchJSON(url, opts = {}, ms = 1800) {
     clearTimeout(t);
   }
 }
-// poses real players have struck for a prompt, on top of the starting guesses
+// Fetch the prompt crowd and the global baseline from the same snapshot.
 function storedFor(id) {
-  if (!stored.has(id)) stored.set(id, fetchJSON(`/api/posed?p=${encodeURIComponent(id)}`).then((j) => j?.s || []));
-  return stored.get(id);
+  return fetchJSON(`/api/posed?p=${encodeURIComponent(id)}&index`);
 }
-function remember(id, res) {
-  if (FAKE || !res.vec) return; // test-camera runs don't teach the crowd
-  fetchJSON('/api/posed', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p: id, s: pack(res.vec) }) }).then(() => stored.delete(id));
+async function remember(id, res) {
+  if (FAKE || !res.vec) return;
+  await fetchJSON('/api/posed', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p: id, s: pack(res.vec) }),
+  });
 }
 function cameraTrouble(err) {
   const n = err?.name || '';
-  if (n === 'NotAllowedError' || n === 'SecurityError') return 'the camera\'s blocked: allow it (the camera icon in the address bar), then try again';
+  if (n === 'NotAllowedError' || n === 'SecurityError') return 'the camera\'s blocked. allow camera access and try again. if you\'re in Instagram, try opening the booth in Safari or Chrome.';
   if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'no camera found: plug one in, then try again';
   if (n === 'NotReadableError' || n === 'AbortError') return 'your camera\'s busy in another app: close it, then try again';
-  if (n === 'NoMediaDevices') return 'this browser can\'t open a camera here. try safari or chrome';
+  if (n === 'NoMediaDevices') return 'this browser can\'t open the camera here. try opening the booth in Safari or Chrome.';
   return 'the camera didn\'t start. try again?';
+}
+
+function releaseCamera() {
+  (reader ?? fake)?.stop?.();
+  video.srcObject?.getTracks().forEach((track) => track.stop());
+  video.srcObject = null;
+  reader = null;
+  fake = null;
+  sigs = [];
+  lastSeenT = 0;
 }
 async function fontsReady() {
   try {
@@ -118,6 +131,7 @@ function setDepth(m, animate = true) {
   const from = shownDepth;
   shownDepth = m;
   scene.setDepth(m);
+  $('#depthFill').style.height = `${(m / MAX_DEPTH) * 100}%`;
   $('#depthZone').textContent = zoneAt(m);
   const num = $('#depthNum');
   if (!animate || m === from) {
@@ -204,10 +218,28 @@ setInterval(readPose, 100); // rAF stalls in background tabs
 // ---------- start screen ----------
 
 const dareIds = (Q.get('set') || '').split(',').filter((id) => poseById(id));
+const requestedBeat = Math.max(0, parseInt(Q.get('beat'), 10) || 0);
+const legacyDare = requestedBeat > 0 && Q.get('scale') !== 'fixed';
 let dare = dareIds.length === SHOOT_LEN && new Set(dareIds).size === SHOOT_LEN
-  ? { ids: dareIds, beat: Math.max(0, Math.min(MAX_DEPTH, parseInt(Q.get('beat'), 10) || 0)) }
+  ? { ids: dareIds, beat: legacyDare ? 0 : Math.min(MAX_DEPTH, requestedBeat) }
   : null;
-$('#kicker').textContent = `shoot no. ${pad3(TODAY)} · ${fmtDate()}`;
+const wordmark = $('#wordmark');
+wordmark.width = WORDMARK_WIDTH * 20;
+wordmark.height = WORDMARK_HEIGHT * 29;
+drawWordmark(wordmark.getContext('2d'), 0, 0, wordmark.width);
+
+$('#kicker').textContent = `Pose dive ${pad3(TODAY)} · ${fmtDate()}`;
+$('#tierGuide').replaceChildren(...Object.entries(POSE_TIERS).filter(([key]) => key !== 'nothing').map(([, tier]) => {
+  const item = document.createElement('li');
+  item.textContent = tier.word;
+  item.style.setProperty('--tier', tier.color);
+  return item;
+}));
+if (FAKE) {
+  $('#demoLink').textContent = 'Use live camera';
+  $('#demoLink').href = '/pose';
+  $('#cameraNote').textContent = 'Demo camera is on. Demo poses are excluded from the shared index.';
+}
 $('#shootLabel').textContent = `shoot no. ${pad3(TODAY)}`;
 $('#secsRule').textContent = `${T.pose} seconds`;
 if (dare) {
@@ -217,23 +249,6 @@ if (dare) {
   $('#go').textContent = 'take the dare';
 }
 
-async function drawSample() {
-  await fontsReady();
-  const mk = (id, spec, tier, labelTxt, note, d) => ({ prompt: poseById(id).text, img: samplePhoto(spec), res: { tier, label: labelTxt, note, depth: d } });
-  const shotsS = [
-    mk('deal', { a: 'up', b: 'up' }, 'everyone', 'both arms up', 'you and 24% of people', 62),
-    mk('album', { a: 'chin', b: 'down', tilt: 0.25 }, 'few', 'the thinker', 'you and 15% of people', 712),
-    mk('hero', { a: 'out', b: 'head' }, 'almost', '', 'only 2 people struck this', 2610),
-    mk('ex', { a: 'heart', b: 'shrug' }, 'nobody', '', 'nobody has posed this. yet', 2733),
-  ];
-  const v = poseVerdict(shotsS.map((s) => s.res));
-  const c = renderPoseStrip(shotsS, v, { no: TODAY, scale: 0.6, seed: 'sample', date: new Date() });
-  const img = $('#sample');
-  img.src = c.toDataURL('image/jpeg', 0.86);
-  await img.decode().catch(() => {});
-  img.classList.add('ready');
-}
-
 $('#sndOpt').onclick = () => {
   soundOn = !soundOn;
   if (sound) sound.on = soundOn;
@@ -241,10 +256,16 @@ $('#sndOpt').onclick = () => {
   $('#sndOpt').textContent = soundOn ? 'sound on' : 'sound off';
 };
 
-async function enter(which = dare ? 'dare' : 'daily') {
+async function enter(which = dare ? 'dare' : 'daily', fromPrint = false) {
   const go = $('#go');
-  go.disabled = true;
-  const note = $('#startNote');
+  if (go.disabled) return;
+  const setBusy = (busy) => {
+    go.disabled = busy;
+    $('#goRandom').disabled = busy;
+    $('#again').disabled = busy;
+  };
+  setBusy(true);
+  const note = $(fromPrint ? '#replayNote' : '#startNote');
   note.textContent = 'waking up the camera…';
   sound ??= new Sound();
   sound.on = soundOn;
@@ -262,29 +283,34 @@ async function enter(which = dare ? 'dare' : 'daily') {
     await video.play();
   } catch (err) {
     console.warn('camera did not start', err);
+    releaseCamera();
     note.textContent = cameraTrouble(err);
-    go.disabled = false;
+    setBusy(false);
     return;
   }
   if (!reader) {
     if (fake) reader = fake;
     else {
       note.textContent = 'loading the pose reader…';
+      let loading;
       try {
         const { poseReader } = await import('./detector.js');
-        reader = await Promise.race([poseReader(video), sleep(25000).then(() => { throw new Error('timeout'); })]);
+        loading = poseReader(video);
+        reader = await Promise.race([loading, sleep(25000).then(() => { throw new Error('timeout'); })]);
       } catch (err) {
         console.warn('pose reader did not load', err);
+        loading?.then((lateReader) => lateReader.stop()).catch(() => {});
+        releaseCamera();
         note.textContent = 'the pose reader didn\'t load. check your connection and try again';
-        go.disabled = false;
+        setBusy(false);
         return;
       }
     }
   }
   note.textContent = '';
-  go.disabled = false;
   await fontsReady();
   show('booth');
+  setBusy(false);
   scene.setMode('booth');
   if (which === 'dare' && dare) start(dare.ids, 'dare', 'dare shoot');
   else if (which === 'random') start(pickPoses(lastSet), 'random', 'free shoot');
@@ -314,7 +340,6 @@ async function start(set, m, lbl) {
   $('#shootLabel').textContent = lbl;
   buildReel();
   setDepth(0, false);
-  ids.forEach(storedFor);
   await framing();
   nextPrompt();
 }
@@ -427,11 +452,14 @@ async function capture() {
   sound?.shutter();
 
   const p = poseById(ids[round]);
-  const crowd = buildPoseCrowd(p, await storedFor(p.id));
-  const res = judgePose(crowd, sig);
-  remember(p.id, res);
+  const snapshot = await storedFor(p.id);
+  const crowd = buildPoseCrowd(p, snapshot?.s);
+  // Score the same quantized shape the shared index will see.
+  const res = judgePose(crowd, sig && unpack(pack(sig)));
+  const globalIndex = sig && indexFromHistogram(snapshot?.histogram || [], res.depth);
+  const saved = remember(p.id, res);
   const top = topPoses(crowd, 3);
-  shots.push({ i: round, id: p.id, prompt: p.text, img, res, top });
+  shots.push({ i: round, id: p.id, prompt: p.text, img, res, top, globalIndex });
   await sleep(fast() ? 120 : 320);
 
   // the reel thumbnail
@@ -453,8 +481,8 @@ async function capture() {
   shots.at(-1).ix = ix;
   const base = depth;
   depth += res.depth;
-  const d = await runDive({ res, ix, crowd, base, img, prompt: p.text, round, of: ids.length, top, sound, scene, setDepth, fast: fast() });
-  await d.done(T.reveal);
+  const d = await runDive({ res, ix, globalIndex, crowd, base, img, prompt: p.text, round, of: ids.length, top, sound, scene, setDepth, fast: fast() });
+  await Promise.all([d.done(T.reveal), saved]);
   await sleep(T.between);
   round++;
   if (round < ids.length) nextPrompt();
@@ -474,14 +502,69 @@ async function renderCurrent() {
   await img.decode().catch(() => {});
 }
 
+async function renderResultCharts(total) {
+  let depthSoFar = 0;
+  $('#depthProfile').replaceChildren(...shots.map(({ res }, i) => {
+    depthSoFar += res.depth;
+    const point = document.createElement('li');
+    point.setAttribute('aria-label', `Pose ${i + 1}: ${POSE_TIERS[res.tier].word}, total ${metres(depthSoFar)}`);
+    point.style.setProperty('--drop', `${depthSoFar / MAX_DEPTH * 100}%`);
+    point.style.setProperty('--tier', POSE_TIERS[res.tier].color);
+    point.innerHTML = '<i></i><span></span><b></b>';
+    point.querySelector('span').textContent = i + 1;
+    point.querySelector('b').textContent = metres(depthSoFar);
+    return point;
+  }));
+
+  const daily = $('#dailyChart');
+  const graph = $('#diveDistribution');
+  const axis = $('#depthAxis');
+  const note = $('#dailyChartNote');
+  daily.hidden = FAKE || mode !== 'daily' || !shots.some(shot => shot.res.tier !== 'nothing');
+  graph.hidden = axis.hidden = true;
+  if (daily.hidden) return;
+  note.textContent = 'Loading today’s dives…';
+  const data = await fetchJSON('/api/dive-results', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ shoot: TODAY, run: crypto.randomUUID(), tiers: shots.map(s => s.res.tier) }),
+  });
+  if (state !== 'print' || lastVerdict.depth !== total) return;
+  if (!data?.bins || !data.total) {
+    note.textContent = data ? 'You’re the first recorded dive today.' : 'Today’s comparison is unavailable.';
+    return;
+  }
+  const peak = Math.max(1, ...data.bins);
+  graph.replaceChildren(...data.bins.map(count => {
+    const bar = document.createElement('i');
+    bar.style.setProperty('--bar', `${count / peak * 100}%`);
+    return bar;
+  }));
+  const marker = document.createElement('b');
+  marker.className = 'your-depth';
+  marker.classList.toggle('align-left', total >= MAX_DEPTH * .84);
+  const markerLabel = document.createElement('span');
+  markerLabel.textContent = 'You';
+  marker.append(markerLabel);
+  graph.append(marker);
+  graph.style.setProperty('--you', `${Math.max(1, Math.min(99, total / MAX_DEPTH * 100))}%`);
+  graph.setAttribute('aria-label', `Distribution of ${data.total} other daily dives. Your depth: ${metres(total)}.`);
+  note.textContent = `Deeper than ${Math.floor(data.shallower / data.total * 100)}% of ${data.total} other ${data.total === 1 ? 'dive' : 'dives'} today.`;
+  graph.hidden = axis.hidden = false;
+}
+
 async function printStrip() {
   state = 'print';
   showBones = false;
+  releaseCamera();
+  $('#dareCopy').hidden = true;
+  $('#replayNote').textContent = '';
   lastVerdict = poseVerdict(shots.map((s) => s.res));
   const v = lastVerdict;
   await renderCurrent();
   show('print');
   const out = $('#stripOut');
+  $('#viewResults').hidden = true;
   out.classList.remove('printing');
   $('#after').classList.remove('on');
   void out.offsetWidth;
@@ -489,13 +572,13 @@ async function printStrip() {
   sound?.printer(3);
   if (v.edition === 'oneofone') setTimeout(() => { sound?.sparkle(); scene.flash(); }, 2900);
 
-  $('#vkicker').textContent = `${label} · ${v.edition === 'oneofone' ? '★ one of one edition' : v.edition === 'deep' ? 'deep water edition' : 'you sank'}`;
+  $('#vkicker').textContent = `Dive log · ${label}`;
   $('#vtitle').textContent = v.depth ? `-${metres(v.depth)}` : '0 m';
   $('#vrank').textContent = v.title;
   $('#vsub').textContent = v.sub;
   const dOut = $('#dareOut');
   if (mode === 'dare' && dare && !dare.beat) {
-    dOut.textContent = 'now send yours back to them.';
+    dOut.textContent = legacyDare ? 'Your friend’s score used the previous depth scale. Send back a fresh dare.' : 'now send yours back to them.';
     dOut.hidden = false;
   } else if (mode === 'dare' && dare) {
     const d = v.depth - dare.beat;
@@ -506,7 +589,7 @@ async function printStrip() {
   $('#breakdown').replaceChildren(...shots.map((s) => {
     const t = POSE_TIERS[s.res.tier];
     const li = document.createElement('li');
-    li.innerHTML = '<span class="q"></span><span class="t"></span><span class="m"></span><span class="n"></span>';
+    li.innerHTML = '<span class="q"></span><span class="t"></span><span class="m"></span><span class="n"></span><span class="g"></span>';
     li.querySelector('.q').textContent = s.prompt;
     const tt = li.querySelector('.t');
     tt.textContent = t.word;
@@ -515,16 +598,29 @@ async function printStrip() {
     li.querySelector('.m').textContent = s.res.depth ? `↓ ${metres(s.res.depth)}` : '0 m';
     const fav = s.top[0];
     const most = fav && fav.label !== s.res.label ? ` · most struck ${fav.label}` : '';
-    const ixt = s.ix && s.res.tier !== 'nothing' ? ` · ${indexLine(s.ix)}` : '';
+    const ixt = s.ix && s.res.tier !== 'nothing' ? ` · ${indexLine(s.ix)} for this prompt` : '';
     li.querySelector('.n').textContent = `${s.res.label ? `${s.res.label} · ` : ''}${s.res.note}${ixt}${most}`;
+    if (s.globalIndex) li.querySelector('.g').textContent = indexLine(s.globalIndex, 'recorded') + ' across all prompts';
     return li;
   }));
   $('#share').hidden = !(navigator.canShare && navigator.canShare({ files: [new File([stripBlob], 'strip.png', { type: 'image/png' })] }));
-  setTimeout(() => $('#after').classList.add('on'), 3000);
+  renderResultCharts(v.depth);
+  setTimeout(() => {
+    if (state !== 'print') return;
+    $('#after').classList.add('on');
+    $('#viewResults').hidden = false;
+  }, 3000);
   if (mode === 'dare') dare = null;
 }
 
-const fileName = () => `nobody-posed-that-${label.replace(/[^a-z0-9]+/gi, '-')}.png`;
+const fileName = () => `krillion-photobooth-edition-${label.replace(/[^a-z0-9]+/gi, '-')}.png`;
+$('#viewResults').onclick = () => {
+  const log = $('#after');
+  $('#viewResults').hidden = true;
+  log.tabIndex = -1;
+  log.focus({ preventScroll: true });
+  log.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+};
 $('#save').onclick = () => {
   if (!stripUrl) return;
   const a = document.createElement('a');
@@ -536,30 +632,33 @@ $('#save').onclick = () => {
 };
 $('#share').onclick = async () => {
   try {
-    await navigator.share({ files: [new File([stripBlob], fileName(), { type: 'image/png' })], title: 'nobody posed that' });
+    await navigator.share({ files: [new File([stripBlob], fileName(), { type: 'image/png' })], title: 'Krillion Photobooth Edition' });
   } catch {}
 };
 $('#dare').onclick = async () => {
-  const url = `${location.origin}${location.pathname}?set=${ids.join(',')}&beat=${lastVerdict.depth}`;
-  const text = `i sank to ${metres(lastVerdict.depth)} in the nobody posed that booth. strike something rarer:`;
+  const url = `${location.origin}${location.pathname}?set=${ids.join(',')}&beat=${lastVerdict.depth}&scale=fixed`;
+  const text = `I sank to ${metres(lastVerdict.depth)} in Krillion Photobooth Edition. Can you strike a rarer pose?`;
   if (touch && navigator.share) {
-    try { await navigator.share({ text, url }); } catch {}
-    return;
+    try {
+      await navigator.share({ text, url });
+      return;
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+    }
   }
   try {
     await navigator.clipboard.writeText(`${text} ${url}`);
     toast('link copied. send it to the friend who always does the peace sign');
   } catch {
-    toast(url, 6000);
+    const copy = $('#dareCopy');
+    const link = copy.querySelector('input');
+    link.value = url;
+    copy.hidden = false;
+    link.focus();
+    link.select();
   }
 };
-$('#again').onclick = async () => {
-  show('booth');
-  scene.setMode('booth');
-  await start(pickPoses(lastSet), 'random', 'free shoot');
-};
-
-drawSample();
+$('#again').onclick = () => enter('random', true);
 
 // test hooks (also handy in the console)
 window.__nsp = {
@@ -573,5 +672,5 @@ window.__nsp = {
   plan(list) { hooks.plan = list; },
   fakePose(spec) { fake?.setSpec(spec); },
   prompts: POSE_PROMPTS,
-  async crowd(id) { return buildPoseCrowd(poseById(id), await storedFor(id)); },
+  async crowd(id) { return buildPoseCrowd(poseById(id), (await storedFor(id))?.s); },
 };
