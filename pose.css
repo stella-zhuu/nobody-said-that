@@ -54,7 +54,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .btn.big { font-size: 20px; padding: 15px 22px 14px; width: 100%; }
 .btn.alt { background: var(--navy); color: var(--cream); border-color: #6a93ae; }
 .btn.alt:hover { background: #1a3550; }
-:is(.btn, .chip, .surface-nav a):focus-visible { outline: 3px dashed var(--coral); outline-offset: 3px; }
+:is(.btn, .chip):focus-visible { outline: 3px dashed var(--coral); outline-offset: 3px; }
 .chip {
   padding: 6px 10px 5px;
   background: var(--navy); color: #d7e9f5;
@@ -82,12 +82,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   padding: 0 max(20px, env(safe-area-inset-right)) 44px max(20px, env(safe-area-inset-left));
 }
 .surface-nav {
-  display: flex; justify-content: space-between; align-items: center;
+  display: flex; justify-content: flex-end; align-items: center;
   width: min(100%, 1060px); min-height: 56px; padding-top: env(safe-area-inset-top);
-}
-.surface-nav a {
-  color: var(--navy); font: 700 11px var(--px);
-  text-decoration-color: #4a6c82; text-underline-offset: 4px;
 }
 .sky-copy { width: min(100%, 400px); padding: 26px 0; text-align: center; z-index: 1; }
 .dive-date {
@@ -123,15 +119,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .cta .btn span { margin-left: 0.65em; }
 .note { margin: 14px 0 0; color: var(--cream); font-size: 15px; }
 .note:empty { display: none; }
-.opts {
-  display: flex; gap: 8px 22px; justify-content: center; flex-wrap: wrap;
-  margin-top: 15px;
-}
-.opts .chip {
-  display: inline-flex; align-items: center; min-height: 32px; padding: 4px 2px;
-  border: 0; background: transparent; color: #c4deec; font-size: 11px;
-}
-.opts .chip:hover { color: var(--aqua); text-decoration: underline; text-underline-offset: 4px; }
 .tiers {
   display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px;
   list-style: none; margin: 23px auto 18px; padding: 15px 0 0;

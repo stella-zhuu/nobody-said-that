@@ -4,7 +4,7 @@
 
 import { SHOOT_LEN, MAX_DEPTH, buildPoseCrowd, judgePose, poseVerdict, signature, medianSig, pack, unpack, POSE_TIERS, metres, zoneAt, topPoses, indexPose, indexLine, indexFromHistogram } from './sig.js';
 import { runDive } from './dive.js';
-import { poseById, pickPoses, dailyPoses, shootNo, POSE_PROMPTS } from './prompts.js';
+import { poseById, dailyPoses, shootNo, POSE_PROMPTS } from './prompts.js';
 import { Scene } from './scene.js';
 import { renderPoseStrip, snapSquare, fmtDate } from './strip.js';
 import { fakePoseCamera } from './fakepose.js';
@@ -13,11 +13,12 @@ import { drawWordmark, WORDMARK_WIDTH, WORDMARK_HEIGHT } from './wordmark.js';
 
 const $ = (s) => document.querySelector(s);
 const Q = new URLSearchParams(location.search);
-const FAKE = Q.has('fake');
-const FAST = Q.has('fast');
+const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+const FAKE = local && Q.has('fake');
+const FAST = local && Q.has('fast');
 const fast = () => FAST;
 const T = {
-  pose: Math.max(3, Number(Q.get('secs')) || 6),
+  pose: local ? Math.max(3, Number(Q.get('secs')) || 6) : 6,
   reveal: FAST ? 700 : 3000, // how long the landing stays up
   between: FAST ? 200 : 500,
 };
@@ -32,7 +33,6 @@ let sound = null;
 let soundOn = true;
 let state = 'start';
 let ids = [];
-let lastSet = [];
 let label = '';
 let mode = 'daily';
 let round = 0;
@@ -220,7 +220,7 @@ setInterval(readPose, 100); // rAF stalls in background tabs
 const dareIds = (Q.get('set') || '').split(',').filter((id) => poseById(id));
 const requestedBeat = Math.max(0, parseInt(Q.get('beat'), 10) || 0);
 const legacyDare = requestedBeat > 0 && Q.get('scale') !== 'fixed';
-let dare = dareIds.length === SHOOT_LEN && new Set(dareIds).size === SHOOT_LEN
+const dare = dareIds.length === SHOOT_LEN && new Set(dareIds).size === SHOOT_LEN
   ? { ids: dareIds, beat: legacyDare ? 0 : Math.min(MAX_DEPTH, requestedBeat) }
   : null;
 const wordmark = $('#wordmark');
@@ -236,9 +236,7 @@ $('#tierGuide').replaceChildren(...Object.entries(POSE_TIERS).filter(([key]) => 
   return item;
 }));
 if (FAKE) {
-  $('#demoLink').textContent = 'Use live camera';
-  $('#demoLink').href = '/pose';
-  $('#cameraNote').textContent = 'Demo camera is on. Demo poses are excluded from the shared index.';
+  $('#cameraNote').textContent = 'Local test camera is on. These poses stay out of the shared index.';
 }
 $('#shootLabel').textContent = `shoot no. ${pad3(TODAY)}`;
 $('#secsRule').textContent = `${T.pose} seconds`;
@@ -261,7 +259,6 @@ async function enter(which = dare ? 'dare' : 'daily', fromPrint = false) {
   if (go.disabled) return;
   const setBusy = (busy) => {
     go.disabled = busy;
-    $('#goRandom').disabled = busy;
     $('#again').disabled = busy;
   };
   setBusy(true);
@@ -312,12 +309,11 @@ async function enter(which = dare ? 'dare' : 'daily', fromPrint = false) {
   show('booth');
   setBusy(false);
   scene.setMode('booth');
-  if (which === 'dare' && dare) start(dare.ids, 'dare', 'dare shoot');
-  else if (which === 'random') start(pickPoses(lastSet), 'random', 'free shoot');
+  if (fromPrint) start(ids, mode, label);
+  else if (which === 'dare' && dare) start(dare.ids, 'dare', 'dare shoot');
   else start(dailyPoses(), 'daily', `shoot no. ${pad3(TODAY)}`);
 }
 $('#go').onclick = () => enter();
-$('#goRandom').onclick = () => enter('random');
 
 // ---------- the booth ----------
 
@@ -331,7 +327,6 @@ function buildReel() {
 
 async function start(set, m, lbl) {
   ids = set;
-  lastSet = set;
   mode = m;
   label = lbl;
   round = 0;
@@ -610,7 +605,6 @@ async function printStrip() {
     $('#after').classList.add('on');
     $('#viewResults').hidden = false;
   }, 3000);
-  if (mode === 'dare') dare = null;
 }
 
 const fileName = () => `krillion-photobooth-edition-${label.replace(/[^a-z0-9]+/gi, '-')}.png`;
@@ -658,7 +652,7 @@ $('#dare').onclick = async () => {
     link.select();
   }
 };
-$('#again').onclick = () => enter('random', true);
+$('#again').onclick = () => enter(mode, true);
 
 // test hooks (also handy in the console)
 window.__nsp = {

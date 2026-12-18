@@ -16,10 +16,9 @@
   <canvas id="sea" class="sea" aria-hidden="true"></canvas>
 
   <main id="start" class="screen on">
-    <nav class="surface-nav" aria-label="Booths">
-      <a href="/">Text booth</a>
+    <div class="surface-nav">
       <button id="sndOpt" class="chip" aria-pressed="true">Sound on</button>
-    </nav>
+    </div>
     <div class="sky-copy">
       <p id="kicker" class="dive-date"></p>
       <h1 class="title">
@@ -34,10 +33,6 @@
         <p class="rules"><b>4 poses</b> · <b id="secsRule">6 seconds</b> each · Rarer poses sink deeper</p>
         <button id="go" class="btn big">Begin pose dive <span aria-hidden="true">↓</span></button>
         <p id="startNote" class="note" role="status"></p>
-        <div class="opts">
-          <button id="goRandom" class="chip">Random dive</button>
-          <a class="chip" id="demoLink" href="/pose?fake&amp;fast">Try demo camera</a>
-        </div>
       </div>
       <ol class="tiers" id="tierGuide" aria-label="Pose rarity from common to rare"></ol>
       <p class="fine" id="cameraNote">Your photo strip stays on your device. The booth records pose shapes and daily dive scores.</p>

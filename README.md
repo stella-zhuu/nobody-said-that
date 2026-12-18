@@ -1,5 +1,8 @@
 # nobody said that
 
+The original text booth is kept here as source. The deployed site opens
+Krillion Photobooth Edition.
+
 A photo booth that sinks. Seven prompts, 25 seconds each: type the answer nobody
 else would. The rarer it is, the deeper the booth sinks (in metres, down to the
 real trench floor at 10,935 m). It stamps how rare you were, counts you down,
@@ -89,9 +92,10 @@ photo strip marks each capture with its cumulative depth and rarity color.
   across-prompt percentile counts only recorded shapes, scored against their
   own prompt's crowd with each pose excluded from its own comparison.
   The Node server keeps up to 1,500 shapes per prompt in `data/posed.json`.
-- `?fake` / `?fake=portrait`: test camera with a painted person who strikes poses
-  (`window.__nsp.plan([...specs])` or random); fake runs don't store poses.
-- `?fast`, `?secs=8`, and dare links `?set=<4 ids>&beat=<metres>&scale=fixed`.
+- Local testing supports `?fake`, `?fake=portrait`, `?fast`, and `?secs=8`.
+  The test camera can use `window.__nsp.plan([...specs])` and doesn't store poses.
+- **Go again** replays the current set. Dare links use
+  `?set=<4 ids>&beat=<metres>&scale=fixed`.
 - Files: `pose.html`, `pose.css`, `src/pose/` (sig, prompts, scene, sprites, strip,
   fakepose, detector, app), `vendor/mediapipe/` (tasks-vision 1.1.1, copied from
   huss-huss-huss). The pose model loads from Google's MediaPipe model storage.

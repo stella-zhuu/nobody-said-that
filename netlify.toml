@@ -18,5 +18,12 @@
 
 [[redirects]]
   from = "/text"
-  to = "/text.html"
-  status = 200
+  to = "/pose"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/text.html"
+  to = "/pose"
+  status = 301
+  force = true

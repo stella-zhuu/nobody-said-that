@@ -162,7 +162,8 @@ createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/__shot') return saveShot(req, res);
   let path;
   try { path = decodeURIComponent(url.pathname); } catch { return res.writeHead(400).end('bad request'); }
-  const rel = normalize(path === '/' ? '/index.html' : path === '/pose' || path === '/pose/' ? '/pose.html' : path).replace(/^(\.\.[/\\])+/, '');
+  if (['/text', '/text/', '/text.html'].includes(path)) return res.writeHead(301, { Location: '/pose' }).end();
+  const rel = normalize(['/', '/index.html', '/pose', '/pose/'].includes(path) ? '/pose.html' : path).replace(/^(\.\.[/\\])+/, '');
   if (/^[/\\](node_modules|test|data|design|\.claude)([/\\]|$)/.test(rel) || /server\.mjs$/.test(rel)) return res.writeHead(404).end('not found');
   try {
     const body = await readFile(join(here, rel));
